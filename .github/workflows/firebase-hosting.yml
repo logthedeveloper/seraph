@@ -1,0 +1,43 @@
+name: Deploy Seraph to Firebase Hosting
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set release retention to 1
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SERAPHLOG }}
+        run: |
+          pip install -q google-auth requests
+          python3 - << 'PYEOF'
+          import os, json, requests
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import Request
+
+          info = json.loads(os.environ["SA_JSON"])
+          creds = service_account.Credentials.from_service_account_info(
+              info, scopes=["https://www.googleapis.com/auth/firebase.hosting"]
+          )
+          creds.refresh(Request())
+          headers = {"Authorization": f"Bearer {creds.token}"}
+
+          requests.patch(
+              "https://firebasehosting.googleapis.com/v1beta1/projects/seraphlog/sites/seraphlog/channels/live?updateMask=retainedReleaseCount",
+              headers=headers,
+              json={"retainedReleaseCount": 1}
+          )
+          PYEOF
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SERAPHLOG }}
+          channelId: live
+          projectId: seraphlog
